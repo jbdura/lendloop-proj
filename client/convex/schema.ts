@@ -50,6 +50,8 @@ export default defineSchema({
   // Dates are ISO strings (YYYY-MM-DD). They sort correctly as text and avoid timezone bugs.
   loans: defineTable({
     toolId: v.id("tools"),
+    // Snapshot of the tool name, so loan history and notifications survive a listing being removed.
+    toolName: v.string(),
     ownerId: v.id("users"), // denormalized so "incoming requests" is one indexed query
     borrowerId: v.id("users"),
     startDate: v.string(),
@@ -62,6 +64,7 @@ export default defineSchema({
     .index("by_borrower", ["borrowerId"])
     .index("by_status_and_end", ["status", "endDate"]),
 
+  // Transactional outbox. Holds no personal data: the payload is built at dispatch time.
   outbox: defineTable({
     eventId: v.string(),
     loanId: v.id("loans"),
