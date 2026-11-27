@@ -8,6 +8,9 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:5678:5678" # the editor is bound to localhost only
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
     environment:
       TZ: Africa/Nairobi
       GENERIC_TIMEZONE: Africa/Nairobi
@@ -35,13 +38,19 @@ services:
     volumes:
       - ./n8n/data:/home/node/.n8n      # bind mount to a folder in the project
       - ./n8n/workflows:/workflows:ro
+      - ./n8n/resolv.conf:/etc/resolv.conf:ro
 
   # Optional quick tunnel. The public URL is printed in this container's logs and changes on each start:
   #   docker compose logs tunnel | grep trycloudflare
   tunnel:
     profiles: ["tunnel"]
     image: cloudflare/cloudflared:2025.11.1
+    volumes:
+      - ./n8n/resolv.conf:/etc/resolv.conf:ro
     restart: unless-stopped
-    command: tunnel --no-autoupdate --url http://n8n:5678
+    command: tunnel --no-autoupdate --protocol http2 --url http://n8n:5678
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
     depends_on:
       - n8n
