@@ -33,7 +33,7 @@ services:
       EXECUTIONS_DATA_MAX_AGE: "336"
       N8N_DIAGNOSTICS_ENABLED: "false"
     volumes:
-      - n8n_data:/home/node/.n8n
+      - ./n8n/data:/home/node/.n8n      # bind mount to a folder in the project
       - ./n8n/workflows:/workflows:ro
 
   # Optional quick tunnel. The public URL is printed in this container's logs and changes on each start:
@@ -45,6 +45,3 @@ services:
     command: tunnel --no-autoupdate --url http://n8n:5678
     depends_on:
       - n8n
-
-volumes:
-  n8n_data:
