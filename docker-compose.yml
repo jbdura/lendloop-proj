@@ -1,0 +1,50 @@
+# Local n8n for LendLoop. Start it with:   docker compose up -d
+# Start it with a public tunnel (needed so Convex can reach n8n):   docker compose --profile tunnel up -d
+name: lendloop
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-2.49.8}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678" # the editor is bound to localhost only
+    environment:
+      TZ: Africa/Nairobi
+      GENERIC_TIMEZONE: Africa/Nairobi
+      # Encrypts credentials stored in n8n. Generate one with: openssl rand -hex 32
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in .env}
+      # Public base URL that n8n shows for webhooks. Use the tunnel URL when you have one.
+      WEBHOOK_URL: ${N8N_PUBLIC_URL:-http://localhost:5678}/
+
+      # Secrets and URLs the workflows read with $env. None of them appear in the exported workflow JSON.
+      LENDLOOP_WEBHOOK_SECRET: ${LENDLOOP_WEBHOOK_SECRET:?Set LENDLOOP_WEBHOOK_SECRET in .env}
+      N8N_CALLBACK_SECRET: ${N8N_CALLBACK_SECRET:?Set N8N_CALLBACK_SECRET in .env}
+      CONVEX_SITE_URL: ${CONVEX_SITE_URL:?Set CONVEX_SITE_URL in .env}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+
+      # Code nodes need $env and the crypto module to sign and verify requests.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+
+      # Keep failed runs visible, and prune old runs after 14 days.
+      EXECUTIONS_DATA_SAVE_ON_ERROR: all
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: all
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "336"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+
+  # Optional quick tunnel. The public URL is printed in this container's logs and changes on each start:
+  #   docker compose logs tunnel | grep trycloudflare
+  tunnel:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:2025.11.1
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://n8n:5678
+    depends_on:
+      - n8n
+
+volumes:
+  n8n_data:
