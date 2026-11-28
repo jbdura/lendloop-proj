@@ -76,6 +76,9 @@ export default defineSchema({
     ),
     attempts: v.number(),
     lastError: v.optional(v.string()),
+    // When the last delivery attempt failed or an admin retried. The stale-row cron measures from
+    // this, so it doesn't start a second dispatch chain while a backoff retry is already scheduled.
+    lastAttemptAt: v.optional(v.number()),
   })
     .index("by_event_id", ["eventId"])
     .index("by_status", ["status"]),

@@ -30,11 +30,12 @@ services:
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       NODE_FUNCTION_ALLOW_BUILTIN: crypto
 
-      # Keep failed runs visible, and prune old runs after 14 days.
+      # Keep failed runs visible, and prune old runs after 3 days. Execution data holds the raw
+      # loan events, including recipient emails, so keep this short.
       EXECUTIONS_DATA_SAVE_ON_ERROR: all
       EXECUTIONS_DATA_SAVE_ON_SUCCESS: all
       EXECUTIONS_DATA_PRUNE: "true"
-      EXECUTIONS_DATA_MAX_AGE: "336"
+      EXECUTIONS_DATA_MAX_AGE: "72"
       N8N_DIAGNOSTICS_ENABLED: "false"
     volumes:
       - ./n8n/data:/home/node/.n8n      # bind mount to a folder in the project
@@ -52,17 +53,20 @@ services:
     depends_on:
       - n8n
 
-  # Optional quick tunnel. The public URL is printed in this container's logs and changes on each start:
-  #   docker compose logs tunnel | grep trycloudflare
+  # Optional quick tunnel. The public URL is printed in this container's logs and changes on each start.
+  # After it starts, run ./scripts/update-tunnel-url.sh to sync the new URL to .env, Convex, and n8n.
+  # To read the URL yourself:   docker compose logs tunnel | grep trycloudflare
   tunnel:
     profiles: ["tunnel"]
     image: cloudflare/cloudflared:2025.11.1
+    restart: unless-stopped
+    # Shares the proxy's network namespace, so the tunnel reaches the proxy on 127.0.0.1 and needs no
+    # Docker DNS lookup. The mounted resolv.conf gives it public DNS: on this host the container's own
+    # resolver doesn't work ("lookup api.trycloudflare.com on [::1]:53"). Docker rejects the dns: key
+    # together with network_mode, so it's not set here.
+    network_mode: "service:webhook-proxy"
     volumes:
       - ./n8n/resolv.conf:/etc/resolv.conf:ro
-    restart: unless-stopped
-    command: tunnel --no-autoupdate --protocol http2 --url http://webhook-proxy:8080
-    dns:
-      - 1.1.1.1
-      - 8.8.8.8
+    command: tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:8080
     depends_on:
       - webhook-proxy

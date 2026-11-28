@@ -79,11 +79,11 @@ export const markFailure = internalMutation({
     const attempts = row.attempts + 1;
     const lastError = error.slice(0, 500);
     if (attempts >= MAX_ATTEMPTS) {
-      await ctx.db.patch(outboxId, { status: "failed", attempts, lastError });
+      await ctx.db.patch(outboxId, { status: "failed", attempts, lastError, lastAttemptAt: Date.now() });
       console.error(`Outbox event ${row.eventId} failed permanently: ${lastError}`);
       return;
     }
-    await ctx.db.patch(outboxId, { attempts, lastError });
+    await ctx.db.patch(outboxId, { attempts, lastError, lastAttemptAt: Date.now() });
     const delay = BASE_BACKOFF_MS * 2 ** (attempts - 1);
     await ctx.scheduler.runAfter(delay, internal.outbox.dispatch, { outboxId });
   },
@@ -137,7 +137,9 @@ export const dispatch = internalAction({
   },
 });
 
-// Safety net for rows whose scheduled dispatch was lost. Dispatch is safe to run twice because
+// Safety net for rows whose scheduled dispatch was lost. A row counts as stale when its last attempt
+// (or its creation, if it has had none) is older than the cutoff, so rows waiting on a backoff retry
+// or a fresh admin retry are left alone. Dispatch is safe to run twice because
 // n8n deduplicates on the event id and the action skips rows that are already sent.
 export const requeueStale = internalMutation({
   args: {},
@@ -148,7 +150,7 @@ export const requeueStale = internalMutation({
       .withIndex("by_status", (q) => q.eq("status", "pending"))
       .take(100);
     for (const row of pending) {
-      if (row._creationTime < cutoff) {
+      if ((row.lastAttemptAt ?? row._creationTime) < cutoff) {
         await ctx.scheduler.runAfter(0, internal.outbox.dispatch, { outboxId: row._id });
       }
     }
@@ -183,7 +185,7 @@ export const retry = mutation({
     if (row.status !== "failed") {
       throw new ConvexError({ code: "CONFLICT", message: "Only failed events can be retried." });
     }
-    await ctx.db.patch(outboxId, { status: "pending", attempts: 0 });
+    await ctx.db.patch(outboxId, { status: "pending", attempts: 0, lastAttemptAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.outbox.dispatch, { outboxId: outboxId as Id<"outbox"> });
   },
 });
