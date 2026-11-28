@@ -31,7 +31,14 @@ Notifications are mocked: the message is logged and kept in the n8n execution da
   retry failed notifications. The flag is informational and changes no behavior.
 - **Dates:** inclusive calendar dates in UTC, at most 60 days, and the start can't be in the past.
 - **Overlap:** only approved loans block a date range. Pending requests don't, and approval re-checks.
-- **Cancel:** borrowers can cancel a pending request or an approved loan that hasn't started.
+- **One request per tool:** a borrower can have one open request (pending, or approved and not yet
+  returned) per tool. The card shows "You requested this" or "You're borrowing this" instead of the button.
+- **Not returned yet:** while an approved loan is past its end date and not marked returned, nobody can
+  request or be approved for that tool.
+- **Cancel:** borrowers can cancel a pending request. An approved loan is a commitment, and the owner
+  ends it by marking the tool returned.
+- **Availability:** a tool shows "On loan until" once an approved loan has started, and lists approved
+  bookings that start later under "Booked".
 - **Return:** only the owner marks a loan returned. Until then an approved loan past its end date is
   overdue, and the tool shows as on loan.
 
