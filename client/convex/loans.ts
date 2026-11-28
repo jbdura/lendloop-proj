@@ -29,6 +29,14 @@ async function assertNoApprovedOverlap(
     .query("loans")
     .withIndex("by_tool", (q) => q.eq("toolId", toolId))
     .collect();
+
+  // A tool that is past its end date and not marked returned is still with the last borrower, so
+  // nobody can book it until the owner confirms it's back.
+  const today = todayISO();
+  if (loans.some((l) => l.status === "approved" && l._id !== ignoreLoanId && l.endDate < today)) {
+    fail("CONFLICT", "The last borrower hasn't returned this tool yet.");
+  }
+
   const clash = loans.find(
     (l) =>
       l.status === "approved" &&
@@ -37,6 +45,25 @@ async function assertNoApprovedOverlap(
   );
   if (clash) {
     fail("CONFLICT", `This tool is already booked from ${clash.startDate} to ${clash.endDate}.`);
+  }
+}
+
+// A borrower has at most one open request per tool: pending, or approved and not yet returned.
+async function assertNoOpenLoanByBorrower(ctx: MutationCtx, toolId: Id<"tools">, borrowerId: Id<"users">) {
+  const loans = await ctx.db
+    .query("loans")
+    .withIndex("by_tool", (q) => q.eq("toolId", toolId))
+    .collect();
+  const open = loans.find(
+    (l) => l.borrowerId === borrowerId && (l.status === "pending" || l.status === "approved"),
+  );
+  if (open) {
+    fail(
+      "CONFLICT",
+      open.status === "pending"
+        ? "You already have a pending request for this tool."
+        : "You're already borrowing this tool.",
+    );
   }
 }
 
@@ -50,6 +77,7 @@ export const request = mutation({
     if (!tool) fail("NOT_FOUND", "Listing not found.");
     if (tool.ownerId === user._id) fail("BAD_REQUEST", "You can't borrow your own tool.");
 
+    await assertNoOpenLoanByBorrower(ctx, toolId, user._id);
     await assertNoApprovedOverlap(ctx, toolId, startDate, endDate);
 
     const loanId = await ctx.db.insert("loans", {
@@ -96,7 +124,8 @@ export const decline = mutation({
   },
 });
 
-// The borrower can withdraw a pending request, or an approved one that hasn't started.
+// The borrower can withdraw a pending request. Once the owner approves, the loan is a commitment:
+// the owner ends it by marking the tool returned.
 export const cancel = mutation({
   args: { loanId: v.id("loans") },
   handler: async (ctx, { loanId }) => {
@@ -104,10 +133,14 @@ export const cancel = mutation({
     const loan = await getLoan(ctx, loanId);
     if (loan.borrowerId !== user._id) fail("FORBIDDEN", "Only the borrower can cancel a request.");
 
-    const cancellable =
-      loan.status === "pending" || (loan.status === "approved" && loan.startDate > todayISO());
-    if (!cancellable) fail("CONFLICT", "This request can no longer be cancelled.");
-
+    if (loan.status !== "pending") {
+      fail(
+        "CONFLICT",
+        loan.status === "approved"
+          ? "An approved loan can't be cancelled. Ask the owner to mark it returned."
+          : "This request can no longer be cancelled.",
+      );
+    }
     await ctx.db.patch(loanId, { status: "cancelled" });
     await enqueueLoanEvent(ctx, loanId, "loan.cancelled");
   },

@@ -96,9 +96,11 @@ export function BrowseBoard() {
             actions={
               tool.isMine ? undefined : (
                 <>
-                  <Button size="sm" onClick={() => setSelected(tool)}>
-                    Request to borrow
-                  </Button>
+                  {!tool.myLoanStatus && (
+                    <Button size="sm" onClick={() => setSelected(tool)}>
+                      Request to borrow
+                    </Button>
+                  )}
                   {me.role === "admin" && (
                     <Button size="sm" variant="destructive" onClick={() => setRemoving(tool)}>
                       Remove

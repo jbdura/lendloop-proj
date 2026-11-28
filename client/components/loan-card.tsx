@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/convex/_generated/api";
-import { errorMessage, formatRange, todayUTC } from "@/lib/format";
+import { errorMessage, formatRange } from "@/lib/format";
 
 export type Loan = FunctionReturnType<typeof api.loans.listMine>[number];
 export type Perspective = "borrower" | "owner" | "admin";
@@ -47,9 +47,7 @@ export function LoanCard({ loan, perspective }: { loan: Loan; perspective: Persp
 
   const status = STATUS[loan.status];
   const id = loan._id;
-  const canCancel =
-    perspective === "borrower" &&
-    (loan.status === "pending" || (loan.status === "approved" && loan.startDate > todayUTC()));
+  const canCancel = perspective === "borrower" && loan.status === "pending";
 
   return (
     <Card size="sm">
