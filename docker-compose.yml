@@ -1,5 +1,6 @@
 # Local n8n for LendLoop. Start it with:   docker compose up -d
 # Start it with a public tunnel (needed so Convex can reach n8n):   docker compose --profile tunnel up -d
+# The tunnel reaches n8n only through the webhook-proxy service, which forwards a single webhook path.
 name: lendloop
 
 services:
@@ -7,7 +8,7 @@ services:
     image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-2.49.8}
     restart: unless-stopped
     ports:
-      - "127.0.0.1:5678:5678" # the editor is bound to localhost only
+      - "127.0.0.1:5678:5678" # the editor is bound to localhost only, and the tunnel never reaches it
     dns:
       - 1.1.1.1
       - 8.8.8.8
@@ -40,6 +41,17 @@ services:
       - ./n8n/workflows:/workflows:ro
       - ./n8n/resolv.conf:/etc/resolv.conf:ro
 
+  # Allow-list proxy between the tunnel and n8n. It forwards POST /webhook/lendloop-loan-events
+  # and returns 404 for every other path, including the editor and the REST API.
+  webhook-proxy:
+    profiles: ["tunnel"]
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./n8n/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - n8n
+
   # Optional quick tunnel. The public URL is printed in this container's logs and changes on each start:
   #   docker compose logs tunnel | grep trycloudflare
   tunnel:
@@ -48,9 +60,9 @@ services:
     volumes:
       - ./n8n/resolv.conf:/etc/resolv.conf:ro
     restart: unless-stopped
-    command: tunnel --no-autoupdate --protocol http2 --url http://n8n:5678
+    command: tunnel --no-autoupdate --protocol http2 --url http://webhook-proxy:8080
     dns:
       - 1.1.1.1
       - 8.8.8.8
     depends_on:
-      - n8n
+      - webhook-proxy

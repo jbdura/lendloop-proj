@@ -108,7 +108,8 @@
     },
     {
       "parameters": {
-        "jsCode": "// Signs the write-back for this reminder. The key is one per loan per day, so a re-run of the\n// workflow can't record (or send) a second reminder for the same day.\nconst crypto = require('crypto');\nconst { loanId, idempotencyKey, status } = $input.first().json;\nconst path = '/automation/events';\nconst body = JSON.stringify({ idempotencyKey, loanId, kind: 'reminder', status });\nconst ts = String(Math.floor(Date.now() / 1000));\nconst signature = 'sha256=' + crypto.createHmac('sha256', $env.N8N_CALLBACK_SECRET)\n  .update(`${ts}.POST.${path}.${body}`).digest('hex');\nreturn [{ json: { url: `${$env.CONVEX_SITE_URL}${path}`, body, ts, signature } }];"
+        "jsCode": "// Signs the write-back for this reminder. The key is one per loan per day, so a re-run of the\n// workflow can't record (or send) a second reminder for the same day.\nconst crypto = require('crypto');\nconst { loanId, idempotencyKey, status } = $json;\nconst path = '/automation/events';\nconst body = JSON.stringify({ idempotencyKey, loanId, kind: 'reminder', status });\nconst ts = String(Math.floor(Date.now() / 1000));\nconst signature = 'sha256=' + crypto.createHmac('sha256', $env.N8N_CALLBACK_SECRET)\n  .update(`${ts}.POST.${path}.${body}`).digest('hex');\nreturn { json: { url: `${$env.CONVEX_SITE_URL}${path}`, body, ts, signature } };",
+        "mode": "runOnceForEachItem"
       },
       "id": "19357cb1-bcbd-5d0b-bf95-98222eadd2b3",
       "name": "Sign reminder write-back",
