@@ -13,8 +13,8 @@ services:
       - 1.1.1.1
       - 8.8.8.8
     environment:
-      TZ: Africa/Nairobi
-      GENERIC_TIMEZONE: Africa/Nairobi
+      TZ: ${N8N_TIMEZONE:-Africa/Nairobi}
+      GENERIC_TIMEZONE: ${N8N_TIMEZONE:-Africa/Nairobi}
       # Encrypts credentials stored in n8n. Generate one with: openssl rand -hex 32
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in .env}
       # Public base URL that n8n shows for webhooks. Use the tunnel URL when you have one.
@@ -37,6 +37,10 @@ services:
       EXECUTIONS_DATA_PRUNE: "true"
       EXECUTIONS_DATA_MAX_AGE: "72"
       N8N_DIAGNOSTICS_ENABLED: "false"
+
+      # Requests reach n8n through two proxies (cloudflared, then the nginx allow-list), so n8n trusts
+      # two X-Forwarded-For hops. Without this, n8n's rate limiter logs a validation error per request.
+      N8N_PROXY_HOPS: "2"
     volumes:
       - ./n8n/data:/home/node/.n8n      # bind mount to a folder in the project
       - ./n8n/workflows:/workflows:ro
@@ -58,6 +62,8 @@ services:
   # To read the URL yourself:   docker compose logs tunnel | grep trycloudflare
   tunnel:
     profiles: ["tunnel"]
+    # Cloudflare supports cloudflared releases within one year of the latest release. This pin dates from
+    # Nov 2025. Bump it to a current tag (2026.8.1 or later exists) and re-test the tunnel.
     image: cloudflare/cloudflared:2025.11.1
     restart: unless-stopped
     # Shares the proxy's network namespace, so the tunnel reaches the proxy on 127.0.0.1 and needs no
