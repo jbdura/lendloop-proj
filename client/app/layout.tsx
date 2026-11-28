@@ -1,4 +1,4 @@
-import { Geist, Geist_Mono, Roboto, Noto_Sans } from "next/font/google"
+import { Geist_Mono, Roboto, Noto_Sans } from "next/font/google"
 import type { Metadata } from "next"
 import { ClerkProvider } from "@clerk/nextjs";
 import { AppShell } from "@/components/app-shell";
