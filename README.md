@@ -29,6 +29,11 @@ Notifications are mocked: the message is logged and kept in the n8n execution da
 - **Roles:** `user` and `admin`. The first user who signs in with a verified `BOOTSTRAP_ADMIN_EMAIL`
   becomes an admin. Admins can remove any listing, see all loans, set the **trusted lender** flag, and
   retry failed notifications. The flag is informational and changes no behavior.
+- **Becoming an admin:** set `BOOTSTRAP_ADMIN_EMAIL` to your email, run `bash scripts/sync-convex-env.sh`,
+  and sign in. The email is checked only when Convex creates your user row, so if you signed in before
+  setting it, open the Convex dashboard, go to **Data** > `users`, and change your `role` to `admin`.
+  The same edit promotes any other user. The app has no promote button, so a client can't choose its role.
+  Admins see an **Admin** link in the header that opens `/admin`.
 - **Dates:** inclusive calendar dates in UTC, at most 60 days, and the start can't be in the past.
 - **Overlap:** only approved loans block a date range. Pending requests don't, and approval re-checks.
 - **One request per tool:** a borrower can have one open request (pending, or approved and not yet
