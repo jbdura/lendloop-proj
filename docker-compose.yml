@@ -1,0 +1,78 @@
+# Local n8n for LendLoop. Start it with:   docker compose up -d
+# Start it with a public tunnel (needed so Convex can reach n8n):   docker compose --profile tunnel up -d
+# The tunnel reaches n8n only through the webhook-proxy service, which forwards a single webhook path.
+name: lendloop
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-2.49.8}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678" # the editor is bound to localhost only, and the tunnel never reaches it
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    environment:
+      TZ: ${N8N_TIMEZONE:-Africa/Nairobi}
+      GENERIC_TIMEZONE: ${N8N_TIMEZONE:-Africa/Nairobi}
+      # Encrypts credentials stored in n8n. Generate one with: openssl rand -hex 32
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in .env}
+      # Public base URL that n8n shows for webhooks. Use the tunnel URL when you have one.
+      WEBHOOK_URL: ${N8N_PUBLIC_URL:-http://localhost:5678}/
+
+      # Secrets and URLs the workflows read with $env. None of them appear in the exported workflow JSON.
+      LENDLOOP_WEBHOOK_SECRET: ${LENDLOOP_WEBHOOK_SECRET:?Set LENDLOOP_WEBHOOK_SECRET in .env}
+      N8N_CALLBACK_SECRET: ${N8N_CALLBACK_SECRET:?Set N8N_CALLBACK_SECRET in .env}
+      CONVEX_SITE_URL: ${CONVEX_SITE_URL:?Set CONVEX_SITE_URL in .env}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+
+      # Code nodes need $env and the crypto module to sign and verify requests.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+
+      # Keep failed runs visible, and prune old runs after 3 days. Execution data holds the raw
+      # loan events, including recipient emails, so keep this short.
+      EXECUTIONS_DATA_SAVE_ON_ERROR: all
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: all
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "72"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+
+      # Requests reach n8n through two proxies (cloudflared, then the nginx allow-list), so n8n trusts
+      # two X-Forwarded-For hops. Without this, n8n's rate limiter logs a validation error per request.
+      N8N_PROXY_HOPS: "2"
+    volumes:
+      - ./n8n/data:/home/node/.n8n      # bind mount to a folder in the project
+      - ./n8n/workflows:/workflows:ro
+      - ./n8n/resolv.conf:/etc/resolv.conf:ro
+
+  # Allow-list proxy between the tunnel and n8n. It forwards POST /webhook/lendloop-loan-events
+  # and returns 404 for every other path, including the editor and the REST API.
+  webhook-proxy:
+    profiles: ["tunnel"]
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./n8n/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - n8n
+
+  # Optional quick tunnel. The public URL is printed in this container's logs and changes on each start.
+  # After it starts, run ./scripts/update-tunnel-url.sh to sync the new URL to .env, Convex, and n8n.
+  # To read the URL yourself:   docker compose logs tunnel | grep trycloudflare
+  tunnel:
+    profiles: ["tunnel"]
+    # Cloudflare supports cloudflared releases within one year of the latest release. This pin dates from
+    # Nov 2025. Bump it to a current tag (2026.8.1 or later exists) and re-test the tunnel.
+    image: cloudflare/cloudflared:2025.11.1
+    restart: unless-stopped
+    # Shares the proxy's network namespace, so the tunnel reaches the proxy on 127.0.0.1 and needs no
+    # Docker DNS lookup. The mounted resolv.conf gives it public DNS: on this host the container's own
+    # resolver doesn't work ("lookup api.trycloudflare.com on [::1]:53"). Docker rejects the dns: key
+    # together with network_mode, so it's not set here.
+    network_mode: "service:webhook-proxy"
+    volumes:
+      - ./n8n/resolv.conf:/etc/resolv.conf:ro
+    command: tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:8080
+    depends_on:
+      - webhook-proxy
